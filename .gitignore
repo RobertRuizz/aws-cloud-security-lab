@@ -1,0 +1,22 @@
+# Terraform working files and provider downloads
+.terraform/
+
+# State files can contain secrets and account details - never commit them
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+
+# Variable files often hold personal values; commit *.tfvars.example instead
+*.tfvars
+!*.tfvars.example
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# macOS
+.DS_Store
