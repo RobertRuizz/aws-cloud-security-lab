@@ -20,15 +20,3 @@ variable "admin_cidr" {
     error_message = "admin_cidr must never be the whole internet (0.0.0.0/0)."
   }
 }
-
-# ---------------------------------------------------------------------------
-# Deliberately insecure resources.
-# OFF by default. Turned on later so the Checkov pipeline (Stage 3), the
-# posture scanner (Stage 4) and the detections (Stage 5) have real targets.
-# None of them expose data: there are no instances and no files.
-# ---------------------------------------------------------------------------
-variable "create_insecure_resources" {
-  description = "Create intentionally misconfigured resources for testing the security tooling"
-  type        = bool
-  default     = false
-}

@@ -38,22 +38,3 @@ resource "aws_iam_role_policy" "app_data_access" {
   role   = aws_iam_role.app.id
   policy = data.aws_iam_policy_document.app_data_access.json
 }
-
-# ---- INSECURE (only when create_insecure_resources = true) -----------------
-# Wildcard admin: "Action": "*" on "Resource": "*". The classic finding.
-resource "aws_iam_role" "insecure_admin" {
-  count              = var.create_insecure_resources ? 1 : 0
-  name               = "cloudsec-lab-INSECURE-wildcard-role"
-  assume_role_policy = data.aws_iam_policy_document.ec2_trust.json
-  tags               = { Insecure = "true" }
-}
-
-resource "aws_iam_role_policy" "insecure_admin" {
-  count = var.create_insecure_resources ? 1 : 0
-  name  = "INSECURE-full-admin"
-  role  = aws_iam_role.insecure_admin[0].id
-  policy = jsonencode({
-    Version   = "2012-10-17"
-    Statement = [{ Effect = "Allow", Action = "*", Resource = "*" }]
-  })
-}

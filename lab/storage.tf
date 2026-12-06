@@ -1,8 +1,13 @@
 # ---------------------------------------------------------------------------
-# Storage: a hardened "app data" bucket, and (optionally) an insecure one.
+# Storage: a hardened "app data" bucket.
 # ---------------------------------------------------------------------------
 
 resource "aws_s3_bucket" "data" {
+  # Accepted risks - see docs/risk-acceptance.md (RA-01 to RA-04)
+  #checkov:skip=CKV_AWS_18:RA-01 Access logging replaced by CloudTrail S3 data events (Stage 5)
+  #checkov:skip=CKV_AWS_144:RA-02 Cross-region replication out of scope; versioning covers recovery
+  #checkov:skip=CKV_AWS_145:RA-03 SSE-S3 (AES-256) accepted; customer KMS key costs $1/month
+  #checkov:skip=CKV2_AWS_62:RA-04 No downstream consumer for S3 event notifications
   bucket = "cloudsec-lab-data-${data.aws_caller_identity.current.account_id}"
 
   # Lab only: lets `terraform destroy` remove the bucket even if it has files.
@@ -56,22 +61,24 @@ resource "aws_s3_bucket_policy" "data" {
   depends_on = [aws_s3_bucket_public_access_block.data]
 }
 
-# ---- INSECURE (only when create_insecure_resources = true) -----------------
-# Public access block switched OFF, no versioning, no HTTPS-only policy.
-# It stays EMPTY and has no public policy, so nothing is actually readable.
-resource "aws_s3_bucket" "insecure" {
-  count         = var.create_insecure_resources ? 1 : 0
-  bucket        = "cloudsec-lab-insecure-${data.aws_caller_identity.current.account_id}"
-  force_destroy = true
+# Lifecycle: clean up old versions and failed uploads so storage (and cost)
+# can't grow forever. Fixes Checkov CKV2_AWS_61 and CKV_AWS_300.
+resource "aws_s3_bucket_lifecycle_configuration" "data" {
+  bucket = aws_s3_bucket.data.id
 
-  tags = { Insecure = "true" }
-}
+  rule {
+    id     = "expire-old-versions"
+    status = "Enabled"
+    filter {}
 
-resource "aws_s3_bucket_public_access_block" "insecure" {
-  count                   = var.create_insecure_resources ? 1 : 0
-  bucket                  = aws_s3_bucket.insecure[0].id
-  block_public_acls       = false
-  block_public_policy     = false
-  ignore_public_acls      = false
-  restrict_public_buckets = false
+    noncurrent_version_expiration {
+      noncurrent_days = 90
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.data]
 }

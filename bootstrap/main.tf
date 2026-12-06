@@ -1,9 +1,12 @@
+# ---------------------------------------------------------------------------
 # Bootstrap: creates the S3 bucket that stores Terraform state for the lab.
-# The bucket must exist before Terraform can store state in it, so THIS
-# folder keeps its own state locally. Run it once, then leave it.
+#
+# Chicken-and-egg: the bucket must exist before Terraform can store state in
+# it, so THIS folder keeps its own state locally. Run it once, then leave it.
+# ---------------------------------------------------------------------------
 
 terraform {
-  required_version = ">= 1.10" # needed for S3 native state locking
+  required_version = ">= 1.10" # needed for S3 native state locking (use_lockfile)
 
   required_providers {
     aws = {
@@ -16,7 +19,8 @@ terraform {
 provider "aws" {
   region = var.region
 
-  # Every resource gets these tags automatically (cost tracking + audit evidence)
+  # Every resource gets these tags automatically - useful for cost tracking
+  # and for proving in an audit which resources belong to this project.
   default_tags {
     tags = {
       Project   = "aws-cloud-security-lab"
@@ -36,9 +40,14 @@ variable "region" {
 data "aws_caller_identity" "current" {}
 
 resource "aws_s3_bucket" "tf_state" {
+  # Accepted risks - see docs/risk-acceptance.md
+  #checkov:skip=CKV_AWS_18:RA-01 Access logging replaced by CloudTrail S3 data events (Stage 5)
+  #checkov:skip=CKV_AWS_144:RA-02 Cross-region replication out of scope; versioning covers recovery
+  #checkov:skip=CKV_AWS_145:RA-03 SSE-S3 (AES-256) accepted; customer KMS key costs $1/month
+  #checkov:skip=CKV2_AWS_62:RA-04 No downstream consumer for S3 event notifications
   bucket = "cloudsec-lab-tfstate-${data.aws_caller_identity.current.account_id}"
 
-  # Stops terraform destroy from deleting the bucket that holds all state
+  # Stops `terraform destroy` from deleting the bucket that holds all state
   lifecycle {
     prevent_destroy = true
   }
@@ -52,7 +61,7 @@ resource "aws_s3_bucket_versioning" "tf_state" {
   }
 }
 
-# Encryption at rest with S3-managed keys (free; a KMS key costs $1/month)
+# Encryption at rest with S3-managed keys (free; a KMS key would cost $1/month)
 resource "aws_s3_bucket_server_side_encryption_configuration" "tf_state" {
   bucket = aws_s3_bucket.tf_state.id
   rule {
@@ -71,7 +80,7 @@ resource "aws_s3_bucket_public_access_block" "tf_state" {
   restrict_public_buckets = true
 }
 
-# Disable ACLs; access is controlled only by IAM and the bucket policy
+# Disable ACLs entirely; access is controlled only by IAM and bucket policy
 resource "aws_s3_bucket_ownership_controls" "tf_state" {
   bucket = aws_s3_bucket.tf_state.id
   rule {
@@ -102,6 +111,27 @@ resource "aws_s3_bucket_policy" "tf_state" {
 
   # Apply the public access block first so the policy is never briefly exposed
   depends_on = [aws_s3_bucket_public_access_block.tf_state]
+}
+
+# Lifecycle: expire old state versions after 90 days and clean up failed uploads
+resource "aws_s3_bucket_lifecycle_configuration" "tf_state" {
+  bucket = aws_s3_bucket.tf_state.id
+
+  rule {
+    id     = "expire-old-state-versions"
+    status = "Enabled"
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 90
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.tf_state]
 }
 
 output "state_bucket_name" {

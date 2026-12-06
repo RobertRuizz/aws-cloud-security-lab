@@ -1,0 +1,38 @@
+# Shift-left security: scan every Terraform change BEFORE it can be deployed.
+# Runs on every push to main and on every pull request.
+name: IaC Security Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege for the pipeline itself
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  checkov:
+    name: Checkov (Terraform)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+
+      - name: Run Checkov
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: .
+          framework: terraform
+          quiet: true
+          output_format: cli,sarif
+          output_file_path: console,results.sarif
+
+      - name: Upload findings to GitHub Security tab
+        if: always()
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: results.sarif
+          category: checkov

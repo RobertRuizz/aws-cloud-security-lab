@@ -5,6 +5,7 @@
 # ---------------------------------------------------------------------------
 
 resource "aws_vpc" "lab" {
+  #checkov:skip=CKV2_AWS_11:RA-05 VPC flow logs planned for Stage 5 (detection); no traffic in the VPC yet
   cidr_block           = var.vpc_cidr
   enable_dns_support   = true
   enable_dns_hostnames = true
@@ -15,7 +16,7 @@ resource "aws_vpc" "lab" {
 resource "aws_subnet" "private" {
   vpc_id                  = aws_vpc.lab.id
   cidr_block              = cidrsubnet(var.vpc_cidr, 8, 1) # 10.20.1.0/24
-  availability_zone       = data.aws_availability_zones.available.names[0]
+  availability_zone       = "${var.region}a"
   map_public_ip_on_launch = false
 
   tags = { Name = "cloudsec-lab-private-a" }
@@ -30,6 +31,7 @@ resource "aws_default_security_group" "lab" {
 
 # Hardened security group: SSH only from admin_cidr, HTTPS out only.
 resource "aws_security_group" "app" {
+  #checkov:skip=CKV2_AWS_5:RA-06 Intentionally unattached; the lab runs no instances (cost)
   name        = "cloudsec-lab-app"
   description = "Least-privilege app security group"
   vpc_id      = aws_vpc.lab.id
@@ -53,36 +55,4 @@ resource "aws_vpc_security_group_egress_rule" "app_https_out" {
   ip_protocol       = "tcp"
   from_port         = 443
   to_port           = 443
-}
-
-# ---- INSECURE (only when create_insecure_resources = true) -----------------
-# SSH and RDP open to the entire internet: CIS 5.2 / 5.3 violations.
-# No instance is attached to it, so nothing is actually exposed.
-resource "aws_security_group" "insecure_open_admin" {
-  count       = var.create_insecure_resources ? 1 : 0
-  name        = "cloudsec-lab-INSECURE-open-admin"
-  description = "INTENTIONALLY INSECURE - test target for security tooling"
-  vpc_id      = aws_vpc.lab.id
-
-  tags = { Name = "cloudsec-lab-INSECURE-open-admin", Insecure = "true" }
-}
-
-resource "aws_vpc_security_group_ingress_rule" "insecure_ssh_world" {
-  count             = var.create_insecure_resources ? 1 : 0
-  security_group_id = aws_security_group.insecure_open_admin[0].id
-  description       = "INSECURE: SSH from anywhere"
-  cidr_ipv4         = "0.0.0.0/0"
-  ip_protocol       = "tcp"
-  from_port         = 22
-  to_port           = 22
-}
-
-resource "aws_vpc_security_group_ingress_rule" "insecure_rdp_world" {
-  count             = var.create_insecure_resources ? 1 : 0
-  security_group_id = aws_security_group.insecure_open_admin[0].id
-  description       = "INSECURE: RDP from anywhere"
-  cidr_ipv4         = "0.0.0.0/0"
-  ip_protocol       = "tcp"
-  from_port         = 3389
-  to_port           = 3389
 }

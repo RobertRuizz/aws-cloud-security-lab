@@ -9,7 +9,3 @@ output "data_bucket" {
 output "app_role_arn" {
   value = aws_iam_role.app.arn
 }
-
-output "insecure_resources_enabled" {
-  value = var.create_insecure_resources
-}
