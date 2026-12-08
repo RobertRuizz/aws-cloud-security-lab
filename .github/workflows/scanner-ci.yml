@@ -1,0 +1,57 @@
+# Test the scanner, build its image, and scan the image for vulnerabilities.
+name: Scanner CI
+
+on:
+  push:
+    branches: [main]
+    paths: ["scanner/**", ".github/workflows/scanner-ci.yml"]
+  pull_request:
+    paths: ["scanner/**", ".github/workflows/scanner-ci.yml"]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  test:
+    name: Scanner tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: scanner
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest
+
+  image:
+    name: Build and scan image (Trivy)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build image
+        run: docker build -t cspm-scanner:${{ github.sha }} scanner
+
+      # v0.35.0 is an immutable release, published after the March 2026
+      # trivy-action tag hijack. Never use the older mutable tags.
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@v0.35.0
+        with:
+          image-ref: cspm-scanner:${{ github.sha }}
+          format: sarif
+          output: trivy.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Upload Trivy findings to Security tab
+        if: always()
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy.sarif
+          category: trivy
