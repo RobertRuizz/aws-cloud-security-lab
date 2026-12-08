@@ -20,3 +20,7 @@ venv/
 
 # macOS
 .DS_Store
+
+# Scanner output (contains account details) and test cache
+scanner/reports/
+.pytest_cache/
