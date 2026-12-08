@@ -1,0 +1,3 @@
+# Runtime dependency. 1.41+ understands `aws login` sessions; the [crt]
+# extra (AWS Common Runtime) is required to refresh those login tokens.
+boto3[crt]==1.44.19
